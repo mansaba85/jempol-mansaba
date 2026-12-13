@@ -14,6 +14,7 @@ const AttendancePage = () => {
   const [queryStart, setQueryStart] = useState('');
   const [queryEnd, setQueryEnd] = useState('');
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
   const [selectedDevice, setSelectedDevice] = useState('all');
   const [devices, setDevices] = useState<any[]>([]);
 
@@ -58,16 +59,16 @@ const AttendancePage = () => {
 
   const handleBulkDelete = async () => {
     if (selectedIds.length === 0) return;
-    if (!window.confirm(`Hapus ${selectedIds.length} log presensi terpilih secara permanen?`)) return;
 
     setLoading(true);
     try {
       await axios.delete('/api/attendance/bulk', { data: { ids: selectedIds } });
       toast.success(`${selectedIds.length} log presensi dihapus`);
       setSelectedIds([]);
+      setConfirmBulkDelete(false);
       fetchLogs();
-    } catch (err) {
-      toast.error("Gagal menghapus log terpilih");
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || "Gagal menghapus log terpilih");
     } finally {
       setLoading(false);
     }
@@ -119,7 +120,7 @@ const AttendancePage = () => {
 
           {selectedIds.length > 0 && (
             <button 
-              onClick={handleBulkDelete}
+              onClick={() => setConfirmBulkDelete(true)}
               className="flex items-center gap-2 px-6 py-2.5 bg-rose-600 text-white rounded-xl font-bold text-sm shadow-lg shadow-rose-100 hover:bg-rose-700 transition-all"
             >
               <i className="fa-solid fa-trash-can"></i>
@@ -307,6 +308,38 @@ const AttendancePage = () => {
           </table>
         </div>
       </div>
+
+      {confirmBulkDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onClick={() => !loading && setConfirmBulkDelete(false)}>
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center gap-3 mb-3">
+              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-rose-100 text-rose-600">
+                <i className="fa-solid fa-trash-can"></i>
+              </span>
+              <h3 className="text-lg font-bold text-slate-800">Hapus Log Terpilih?</h3>
+            </div>
+            <p className="text-sm text-slate-500 mb-6">
+              Hapus {selectedIds.length} log presensi terpilih secara permanen? Data yang dihapus tidak dapat dikembalikan.
+            </p>
+            <div className="flex justify-end gap-3">
+              <button
+                onClick={() => setConfirmBulkDelete(false)}
+                disabled={loading}
+                className="px-5 py-2.5 rounded-xl font-bold text-sm bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                onClick={handleBulkDelete}
+                disabled={loading}
+                className="px-5 py-2.5 rounded-xl font-bold text-sm bg-rose-600 text-white hover:bg-rose-700 transition-all disabled:opacity-50"
+              >
+                {loading ? 'Menghapus...' : 'Hapus Permanen'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
