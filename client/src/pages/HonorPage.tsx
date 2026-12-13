@@ -109,6 +109,7 @@ const HonorPage = () => {
               <div class="teks">
                  <h2>${settings.school_name || 'MA NU 01 BANYUPUTIH'}</h2>
                  <p>Alamat : ${settings.school_address || 'Jl. Lapangan 9A Banyuputih Batang, 51271 Telp. 0823 1312 5885'}</p>
+                 <p>Email: ${settings.school_email || 'manubanyuputih@gmail.com'} | Website: ${settings.school_website || 'manubanyuputih.id'}</p>
               </div>
           </div>
           

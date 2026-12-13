@@ -63,6 +63,8 @@ const SettingsPage = () => {
     app_name: 'Jariku Mansaba',
     school_name: '',
     school_address: '',
+    school_email: 'manubanyuputih@gmail.com',
+    school_website: 'manubanyuputih.id',
     school_logo: '',
     headmaster_name: '',
     headmaster_nip: '',
@@ -379,6 +381,14 @@ const SettingsPage = () => {
                      <div className="md:col-span-2 space-y-3">
                         <label className="text-[9px] font-medium text-slate-500 tracking-[0.3em] ml-2">Alamat Lengkap</label>
                         <textarea className="mansaba-input w-full !py-5 font-medium text-sm min-h-[100px]" value={settings.school_address} onChange={e => setSettings({...settings, school_address: e.target.value})} />
+                     </div>
+                     <div className="space-y-3">
+                        <label className="text-[9px] font-medium text-slate-500 tracking-[0.3em] ml-2">Email Madrasah</label>
+                        <input className="mansaba-input !py-5 font-medium text-sm" value={settings.school_email} onChange={e => setSettings({...settings, school_email: e.target.value})} />
+                     </div>
+                     <div className="space-y-3">
+                        <label className="text-[9px] font-medium text-slate-500 tracking-[0.3em] ml-2">Website Madrasah</label>
+                        <input className="mansaba-input !py-5 font-medium text-sm" value={settings.school_website} onChange={e => setSettings({...settings, school_website: e.target.value})} />
                      </div>
                       <div className="space-y-3">
                          <label className="text-[9px] font-medium text-slate-500 tracking-[0.3em] ml-2">Kepala Madrasah (Director General)</label>

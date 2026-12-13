@@ -240,7 +240,7 @@ const ReportsPage = () => {
                <div class="kop-text">
                  <h1>${config.school_name || 'LEMBAGA PENDIDIKAN'}</h1>
                  <p class="address">${config.school_address || 'Alamat Lengkap Institusi'}</p>
-                 <p>Email: software@mansaba.sch.id | Website: www.mansaba.sch.id</p>
+                 <p>Email: ${config.school_email || 'manubanyuputih@gmail.com'} | Website: ${config.school_website || 'manubanyuputih.id'}</p>
                </div>
             </div>
             
@@ -334,7 +334,7 @@ const ReportsPage = () => {
                    <div class="kop-text">
                      <h1>${config.school_name || 'LEMBAGA PENDIDIKAN'}</h1>
                      <p class="address">${config.school_address || 'Alamat Lengkap Institusi'}</p>
-                     <p>Email: software@mansaba.sch.id | Website: www.mansaba.sch.id</p>
+                     <p>Email: ${config.school_email || 'manubanyuputih@gmail.com'} | Website: ${config.school_website || 'manubanyuputih.id'}</p>
                    </div>
                 </div>
                 <div class="kop-report-title">
@@ -503,7 +503,7 @@ const ReportsPage = () => {
               <div class="kop-text">
                 <h1>${config.school_name || 'LEMBAGA PENDIDIKAN'}</h1>
                 <p class="address">${config.school_address || 'Alamat Lengkap Institusi'}</p>
-                <p>Email: software@mansaba.sch.id | Website: www.mansaba.sch.id</p>
+                <p>Email: ${config.school_email || 'manubanyuputih@gmail.com'} | Website: ${config.school_website || 'manubanyuputih.id'}</p>
               </div>
             </div>
 
