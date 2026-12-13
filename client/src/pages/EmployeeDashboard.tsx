@@ -170,9 +170,9 @@ const EmployeeDashboard = () => {
                            <p className="text-[7px] font-black text-slate-400 uppercase tracking-wider">Masuk</p>
                         </div>
                         <div className="flex items-center gap-2">
-                           <span className="text-sm font-black text-slate-700 tabular-nums">{formatLogTime(d.logs?.in)}</span>
+                           <span className="text-sm font-black text-slate-700 tabular-nums">{d.status === 'HADIR (TUGAS LUAR)' && d.timetable ? d.timetable.jamMasuk : formatLogTime(d.logs?.in)}</span>
                            <span className={`text-[7px] font-bold px-1 py-0.5 rounded-md ${d.lateMinutes > 0 ? 'bg-rose-50 text-rose-500' : d.logs?.in ? 'bg-emerald-50 text-emerald-500' : 'bg-slate-50 text-slate-400'}`}>
-                              {d.lateMinutes > 0 ? `Telat ${d.lateMinutes}m` : d.logs?.in ? 'Tepat' : 'Tap'}
+                              {d.status === 'HADIR (TUGAS LUAR)' ? 'Dispensasi' : d.lateMinutes > 0 ? `Telat ${d.lateMinutes}m` : d.logs?.in ? 'Tepat' : 'Tap'}
                            </span>
                         </div>
                      </div>
@@ -184,9 +184,9 @@ const EmployeeDashboard = () => {
                         </div>
                         <div className="flex items-center gap-2">
                            <span className={`text-[7px] font-bold px-1 py-0.5 rounded-md ${d.earlyMinutes > 0 ? 'bg-amber-50 text-amber-500' : d.logs?.out ? 'bg-emerald-50 text-emerald-500' : 'bg-slate-50 text-slate-400'}`}>
-                              {d.earlyMinutes > 0 ? `Dini ${d.earlyMinutes}m` : d.logs?.out ? 'Tepat' : 'Tap'}
+                              {d.status === 'HADIR (TUGAS LUAR)' || d.isDispensasiOut ? 'Dispensasi' : d.earlyMinutes > 0 ? `Dini ${d.earlyMinutes}m` : d.logs?.out ? 'Tepat' : 'Tap'}
                            </span>
-                           <span className="text-sm font-black text-slate-700 tabular-nums">{formatLogTime(d.logs?.out)}</span>
+                           <span className="text-sm font-black text-slate-700 tabular-nums">{d.status === 'HADIR (TUGAS LUAR)' && d.timetable ? d.timetable.jamPulang : !d.logs?.out && d.isDispensasiOut && d.timetable ? d.timetable.jamPulang : formatLogTime(d.logs?.out)}</span>
                         </div>
                      </div>
                   </div>
