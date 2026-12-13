@@ -117,6 +117,7 @@ const RecapPage = () => {
               <div class="identitas">
                  <h2>${namaSekolah}</h2>
                  <p>Alamat : ${alamatSekolah}</p>
+                 <p>Email: ${settings.school_email || 'manubanyuputih@gmail.com'} | Website: ${settings.school_website || 'manubanyuputih.id'}</p>
               </div>
               <div class="dokumen">
                  <h3>REKAPITULASI KEHADIRAN &amp; KEDISIPLINAN PEGAWAI</h3>
