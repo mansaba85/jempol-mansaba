@@ -82,6 +82,7 @@ const RecapPage = () => {
 
     const sum = (key: string) => filteredData.reduce((acc, c) => acc + (c[key] || 0), 0);
     const fmtDur = (mins: number) => `${Math.floor(mins / 60)}j ${mins % 60}m`;
+    const fmtPct = (hadir: number, jadwal: number) => jadwal > 0 ? `${((hadir / jadwal) * 100).toFixed(1).replace('.', ',')}%` : '-';
 
     const html = `
       <!DOCTYPE html>
@@ -133,6 +134,7 @@ const RecapPage = () => {
                   <th style="width: 60px;">JADWAL</th>
                   <th style="width: 60px;">HADIR</th>
                   <th style="width: 60px;">ALPA</th>
+                  <th style="width: 80px;">PERSENTASE</th>
                   <th style="width: 70px;">TELAT (MNT)</th>
                   <th style="width: 70px;">P. CEPAT (MNT)</th>
                   <th style="width: 80px;">TOTAL JAM</th>
@@ -146,6 +148,7 @@ const RecapPage = () => {
                       <td class="text-center">${row.totalWorkDays}</td>
                       <td class="text-center">${row.totalDays}</td>
                       <td class="text-center">${row.totalAbsent}</td>
+                      <td class="text-center font-bold">${fmtPct(row.totalDays, row.totalWorkDays)}</td>
                       <td class="text-center">${row.totalLate}</td>
                       <td class="text-center">${row.totalEarly}</td>
                       <td class="text-center font-bold">${fmtDur(row.totalWorkDuration)}</td>
@@ -156,6 +159,7 @@ const RecapPage = () => {
                    <td class="text-center">${sum('totalWorkDays')}</td>
                    <td class="text-center">${sum('totalDays')}</td>
                    <td class="text-center">${sum('totalAbsent')}</td>
+                   <td class="text-center">${fmtPct(sum('totalDays'), sum('totalWorkDays'))}</td>
                    <td class="text-center">${sum('totalLate')}</td>
                    <td class="text-center">${sum('totalEarly')}</td>
                    <td class="text-center">${fmtDur(sum('totalWorkDuration'))}</td>
@@ -270,6 +274,7 @@ const RecapPage = () => {
                         <th className="mansaba-th">Nama Pegawai</th>
                         <th className="mansaba-th text-center">Jadwal / Hadir</th>
                         <th className="mansaba-th text-center">Alpa</th>
+                        <th className="mansaba-th text-center">Persentase</th>
                         <th className="mansaba-th text-center">Telat (Mnt)</th>
                         <th className="mansaba-th text-center">P. Cepat (Mnt)</th>
                         <th className="mansaba-th text-center">Total Jam</th>
@@ -279,7 +284,7 @@ const RecapPage = () => {
                   <tbody className="divide-y divide-slate-100">
                     {loading ? (
                       <tr>
-                        <td colSpan={9} className="py-20 text-center text-sm text-slate-500">Memuat data...</td>
+                        <td colSpan={10} className="py-20 text-center text-sm text-slate-500">Memuat data...</td>
                       </tr>
                     ) : filteredData.length > 0 ? filteredData.map((row, i) => (
                       <tr key={row.employeeId} className="tr-hover">
@@ -302,6 +307,16 @@ const RecapPage = () => {
                            </span>
                         </td>
                         <td className="mansaba-td text-center">
+                           {(() => {
+                              const pct = row.totalWorkDays > 0 ? (row.totalDays / row.totalWorkDays) * 100 : null;
+                              return (
+                                 <span className={`text-sm font-bold ${pct === null ? 'text-slate-300' : pct >= 95 ? 'text-emerald-600' : pct >= 85 ? 'text-amber-500' : 'text-rose-600'}`}>
+                                    {pct === null ? '-' : `${pct.toFixed(1).replace('.', ',')}%`}
+                                 </span>
+                              );
+                           })()}
+                        </td>
+                        <td className="mansaba-td text-center">
                            <span className={`text-sm font-bold ${row.totalLate > 0 ? 'text-rose-500' : 'text-slate-400'}`}>
                               {row.totalLate}
                            </span>
@@ -322,7 +337,7 @@ const RecapPage = () => {
                       </tr>
                     )) : (
                       <tr>
-                        <td colSpan={9} className="py-20 text-center text-sm text-slate-500">Tidak ada data rekap untuk periode ini.</td>
+                        <td colSpan={10} className="py-20 text-center text-sm text-slate-500">Tidak ada data rekap untuk periode ini.</td>
                       </tr>
                     )}
                   </tbody>
