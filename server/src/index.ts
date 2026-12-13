@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import { createFixedWindowLimiter, createKeyedLimiter, type LimitCheck } from './rateLimit.js';
+import { findShiftHoliday, holidayAffects, holidayRange, jakartaDateStr } from './holidayRange.js';
 import ZKLib from 'node-zklib';
 import { PrismaClient } from '@prisma/client';
 import { format, endOfMonth, parse } from 'date-fns';
@@ -1604,9 +1605,7 @@ app.get('/api/reports/detailed', async (req, res) => {
       orderBy: { timestamp: 'asc' }
     });
 
-    const hList = await prisma.holiday.findMany({
-      where: { date: { gte: start, lte: end } }
-    });
+    const hList = await prisma.holiday.findMany();
 
     const sysS = await prisma.systemsetting.findMany();
     const sMap = new Map(sysS.map(s => [s.key, s.value]));
@@ -1654,47 +1653,56 @@ app.get('/api/reports/detailed', async (req, res) => {
         }
       }
 
-      // CHECK HOLIDAY / EVENT
-      const dayHoliday = hList.find(h => dateFormatter.format(h.date) === dateStr);
+      // CHECK HOLIDAY / EVENT berbasis rentang waktu pelaksanaan:
+      // shift yang mulai di dalam rentang = dispensasi/libur penuh;
+      // event yang mulai di tengah shift = dispensasi scan pulang.
+      const holidayMatch = findShiftHoliday(
+        hList,
+        emp.role,
+        emp.employeepattern[0]?.patternId,
+        dateStr,
+        tt,
+      );
       let activeHoliday: any = null;
-      if (dayHoliday) {
-        let isAffected = false;
-        if (dayHoliday.isGlobal) isAffected = true;
-        else {
-          const roles = (dayHoliday.affectedRoles || '').split(',').map(s => s.trim().toUpperCase());
-          const patterns = (dayHoliday.affectedPatterns || '').split(',').map(s => s.trim());
-          const currentPatternId = String(emp.employeepattern[0]?.patternId || '');
-          
-          if (roles.includes(String(emp.role || '').toUpperCase()) || patterns.includes(currentPatternId)) {
-            isAffected = true;
+      let outDispensationRange: { start: number; end: number } | null = null;
+      if (holidayMatch?.startsInRange) {
+        activeHoliday = holidayMatch.holiday;
+        if (activeHoliday.type === 'TUGAS_LUAR') {
+          if (tt) {
+            tW++;
+            tH++;
+            dD++;
+            const ttp = emp.transportRate || rB;
+            days.push({
+              date: dateStr,
+              status: 'HADIR (TUGAS LUAR)',
+              isDispensasiOut: false,
+              holidayName: activeHoliday.name,
+              holidayType: activeHoliday.type || 'TUGAS_LUAR',
+              timetable: tt ? { name: tt.name, jamMasuk: tt.jamMasuk, jamPulang: tt.jamPulang } : null,
+              logs: { in: null, out: null },
+              lateMinutes: 0,
+              earlyMinutes: 0,
+              ttpValue: ttp
+            });
+            cd.setDate(cd.getDate() + 1);
+            continue;
           }
+        } else {
+          tt = null;
         }
-        if (isAffected) {
-          activeHoliday = dayHoliday;
-          if (dayHoliday.type === 'TUGAS_LUAR') {
-            if (tt) {
-              tW++;
-              tH++;
-              dD++;
-              const ttp = emp.transportRate || rB;
-              days.push({ 
-                date: dateStr, 
-                status: 'HADIR (TUGAS LUAR)', 
-                holidayName: dayHoliday.name,
-                holidayType: dayHoliday.type || 'TUGAS_LUAR',
-                timetable: tt ? { name: tt.name, jamMasuk: tt.jamMasuk, jamPulang: tt.jamPulang } : null,
-                logs: { in: null, out: null }, 
-                lateMinutes: 0, 
-                earlyMinutes: 0, 
-                ttpValue: ttp 
-              });
-              cd.setDate(cd.getDate() + 1);
-              continue;
-            }
-          } else {
-            tt = null;
-          }
-        }
+      } else if (holidayMatch?.startsDuringShift) {
+        activeHoliday = holidayMatch.holiday;
+        outDispensationRange = holidayMatch.range;
+      } else if (!tt) {
+        // Tanpa jadwal hari itu: label event tetap ditampilkan bila
+        // rentangnya menyentuh tanggal ini.
+        const dayStart = Date.parse(`${dateStr}T00:00:00+07:00`);
+        activeHoliday = hList.find((h: any) => {
+          if (!holidayAffects(h, emp.role, emp.employeepattern[0]?.patternId)) return false;
+          const range = holidayRange(h);
+          return range.start < dayStart + 86400000 && range.end >= dayStart;
+        }) || null;
       }
 
       const dLogs = logs.filter(l => dateFormatter.format(l.timestamp) === dateStr);
@@ -1759,7 +1767,10 @@ app.get('/api/reports/detailed', async (req, res) => {
              const targetH = isO ? thP + 24 : thP;
              const actualH = isO ? lh + 24 : lh;
              const diff = (targetH * 60 + tmP) - (actualH * 60 + lm);
-             if (diff > 5) { // Threshold 5 mins from recap
+             if (outDispensationRange && new Date(oLog.timestamp).getTime() >= outDispensationRange.start) {
+                earlyM = 0;
+                isDispensasiOut = true;
+             } else if (diff > 5) { // Threshold 5 mins from recap
                 earlyM = diff;
                 isDisciplined = false;
              }
@@ -1780,7 +1791,7 @@ app.get('/api/reports/detailed', async (req, res) => {
                 }
              }
 
-             if (isO && isNextHolidayAffected) {
+             if (outDispensationRange || (isO && isNextHolidayAffected)) {
                 earlyM = 0;
                 isDispensasiOut = true;
              } else if (pE > 5) {
@@ -1821,13 +1832,8 @@ app.get('/api/reports/detailed', async (req, res) => {
       const displayDate = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta' }).format(dateObj);
       
       let scanKeluarStr = d.logs.out ? timeFormatter.format(new Date(d.logs.out)) : '-';
-      if (!d.logs.out && d.earlyMinutes === 0 && d.logs.in && d.status === 'HADIR') {
-         const isO = d.timetable && d.timetable.jamPulang < d.timetable.jamMasuk;
-         const nextDateStr = dateFormatter.format(new Date(dateObj.getTime() + 86400000));
-         const nextHoliday = hList.find(h => dateFormatter.format(h.date) === nextDateStr);
-         if (isO && nextHoliday) {
-            scanKeluarStr = `${d.timetable.jamPulang} (DISPENSASI)`;
-         }
+      if (!d.logs.out && d.earlyMinutes === 0 && d.logs.in && d.status === 'HADIR' && d.isDispensasiOut && d.timetable) {
+         scanKeluarStr = `${d.timetable.jamPulang} (DISPENSASI)`;
       }
 
       return {
@@ -1922,8 +1928,6 @@ app.get('/api/reports/monthly', async (req, res) => {
       if (!byDay.has(oldKey)) byDay.set(oldKey, []);
       byDay.get(oldKey)!.push(rec);
     }
-    const holidayByDate = new Map<string, any>();
-    for (const h of hList) holidayByDate.set(jktFmt.format(h.date), h);
 
     const findBestLog = (logList: any[], startRange: string, endRange: string, targetDate: string, isEarliest: boolean) => {
       let best: any = null;
@@ -1964,20 +1968,27 @@ app.get('/api/reports/monthly', async (req, res) => {
           }
         }
 
-        // CHECK HOLIDAY
-        const dayHoliday = holidayByDate.get(dateStr);
-        if (dayHoliday) {
-          let isAffected = false;
-          if (dayHoliday.isGlobal) isAffected = true;
-          else {
-            const roles = (dayHoliday.affectedRoles || '').split(',').map((s: string) => s.trim().toUpperCase());
-            const patterns = (dayHoliday.affectedPatterns || '').split(',').map((s: string) => s.trim());
-            const currentPatternId = String(emp.employeepattern[0]?.patternId || '');
-            if (roles.includes(String(emp.role || '').toUpperCase()) || patterns.includes(currentPatternId)) {
-              isAffected = true;
+        // CHECK HOLIDAY berbasis rentang waktu pelaksanaan
+        const holidayMatch = findShiftHoliday(
+          hList,
+          emp.role,
+          emp.employeepattern[0]?.patternId,
+          dateStr,
+          tt,
+        );
+        let outDispensationRange: { start: number; end: number } | null = null;
+        if (holidayMatch?.startsInRange) {
+          if (holidayMatch.holiday.type === 'TUGAS_LUAR') {
+            if (tt) {
+              totalWorkDays++;
+              totalDays++;
             }
+            cd.setDate(cd.getDate() + 1);
+            continue;
           }
-          if (isAffected) tt = null;
+          tt = null;
+        } else if (holidayMatch?.startsDuringShift) {
+          outDispensationRange = holidayMatch.range;
         }
 
         if (tt) {
@@ -2017,8 +2028,10 @@ app.get('/api/reports/monthly', async (req, res) => {
               const diffJkt = Math.abs(jktAdj - hTargetA);
               const bestMinutes = diffRaw < diffJkt ? rawAdj : jktAdj;
               const d2 = hTargetA - bestMinutes;
-              if (d2 > 0) totalEarly += d2;
-            } else if (iLog && pE > 0) totalEarly += pE;
+              const outAfterEventStart = outDispensationRange
+                && new Date(oLog.timestamp).getTime() >= outDispensationRange.start;
+              if (d2 > 0 && !outAfterEventStart) totalEarly += d2;
+            } else if (iLog && pE > 0 && !outDispensationRange) totalEarly += pE;
 
             if (iLog && oLog) {
               const dur = Math.round((new Date(oLog.timestamp).getTime() - new Date(iLog.timestamp).getTime()) / 60000);
@@ -2052,7 +2065,7 @@ app.get('/api/reports/progress', async (req, res) => {
 
     const employees = await prisma.employee.findMany({ include: { employeepattern: { include: { shiftpattern: { include: { shiftpatternitem: { include: { timetable: true } } } } }, orderBy: [{ startDate: 'desc' }, { id: 'desc' }] } } });
     const allLogs = await prisma.attendance.findMany({ where: { timestamp: { gte: startYear, lte: endYear } }, orderBy: { timestamp: 'asc' } });
-    const hList = await prisma.holiday.findMany({ where: { date: { gte: startYear, lte: endYear } } });
+    const hList = await prisma.holiday.findMany();
 
     const getJktDateStr = (date: Date) => {
       const d = new Date(date.getTime() + 7 * 60 * 60 * 1000);
@@ -2108,18 +2121,13 @@ app.get('/api/reports/progress', async (req, res) => {
             }
           }
 
-          const dayHoliday = hList.find(h => getJktDateStr(h.date) === dateStr);
-          if (dayHoliday) {
-             let isAffected = false;
-             if (dayHoliday.isGlobal) isAffected = true;
-             else {
-               const roles = (dayHoliday.affectedRoles || '').split(',').map(s => s.trim().toUpperCase());
-               const patterns = (dayHoliday.affectedPatterns || '').split(',').map(s => s.trim());
-               if (roles.includes(String(emp.role || '').toUpperCase()) || patterns.includes(String(ep?.patternId || ''))) {
-                 isAffected = true;
-               }
+          const holidayMatch = findShiftHoliday(hList, emp.role, ep?.patternId, dateStr, tt);
+          if (holidayMatch?.startsInRange) {
+             if (holidayMatch.holiday.type === 'TUGAS_LUAR' && tt) {
+                empHadir++;
+                totalHadir++;
              }
-             if (isAffected) tt = null;
+             tt = null;
           }
 
           if (tt) {
@@ -2182,9 +2190,7 @@ app.get('/api/honor/recap', async (req, res) => {
     } 
   });
 
-  const hList = await prisma.holiday.findMany({
-    where: { date: { gte: start, lte: end } }
-  });
+  const hList = await prisma.holiday.findMany();
 
   // Pre-process logs into a Map for O(1) lookup
   const logsMap = new Map<string, any[]>();
@@ -2244,36 +2250,28 @@ app.get('/api/honor/recap', async (req, res) => {
         }
       }
 
-      // CHECK HOLIDAY / EVENT
-      const dayHoliday = hList.find(h => {
-        const hd = new Date(h.date.getTime() + 7 * 60 * 60 * 1000);
-        const hStr = `${hd.getUTCFullYear()}-${(hd.getUTCMonth()+1).toString().padStart(2,'0')}-${hd.getUTCDate().toString().padStart(2,'0')}`;
-        return hStr === targetDateStr;
-      });
-      if (dayHoliday) {
-        let isAffected = false;
-        if (dayHoliday.isGlobal) isAffected = true;
-        else {
-          const roles = (dayHoliday.affectedRoles || '').split(',').map(s => s.trim().toUpperCase());
-          const patterns = (dayHoliday.affectedPatterns || '').split(',').map(s => s.trim());
-          const currentPatternId = String(emp.employeepattern[0]?.patternId || '');
-          if (roles.includes(String(emp.role || '').toUpperCase()) || patterns.includes(currentPatternId)) {
-            isAffected = true;
+      // CHECK HOLIDAY / EVENT berbasis rentang waktu pelaksanaan
+      const holidayMatch = findShiftHoliday(
+        hList,
+        emp.role,
+        emp.employeepattern[0]?.patternId,
+        targetDateStr,
+        tt,
+      );
+      let outDispensationRange: { start: number; end: number } | null = null;
+      if (holidayMatch?.startsInRange) {
+        if (holidayMatch.holiday.type === 'TUGAS_LUAR') {
+          if (tt) {
+            tW++;
+            tH++;
+            dD++;
           }
+          cdLoop.setDate(cdLoop.getDate() + 1);
+          continue;
         }
-        if (isAffected) {
-          if (dayHoliday.type === 'TUGAS_LUAR') {
-            if (tt) {
-              tW++;
-              tH++;
-              dD++;
-            }
-            cdLoop.setDate(cdLoop.getDate() + 1);
-            continue;
-          } else {
-            tt = null;
-          }
-        }
+        tt = null;
+      } else if (holidayMatch?.startsDuringShift) {
+        outDispensationRange = holidayMatch.range;
       }
 
       if (tt) {
@@ -2336,7 +2334,9 @@ app.get('/api/honor/recap', async (req, res) => {
             const [h, m] = tt.jamPulang.split(/[:.]/).map(Number); 
             const ha = isO ? h + 24 : h;
             let ah = hIdx2; if (isO) ah += 24;
-            if ((ha * 60 + m) - (ah * 60 + mIdx2) > 5) {
+            if (outDispensationRange && new Date(oL.timestamp).getTime() >= outDispensationRange.start) {
+              early = false; // Pulang untuk mengikuti event
+            } else if ((ha * 60 + m) - (ah * 60 + mIdx2) > 5) {
               early = true;
               console.log(`[DEBUG] EARLY: ${emp.name} | Date: ${targetDateStr} | Scan: ${hStr} | Target: ${tt.jamPulang}`);
             }
@@ -2362,7 +2362,7 @@ app.get('/api/honor/recap', async (req, res) => {
                 }
              }
 
-             if (isNextHolidayDispensasi) {
+             if (outDispensationRange || isNextHolidayDispensasi) {
                 early = false; // Auto dispensasi pulang
              } else {
                 early = true;
@@ -2463,6 +2463,7 @@ app.get('/api/reports/absent', async (req, res) => {
       return `${y}-${m}-${day}`;
     };
 
+    const hList = await prisma.holiday.findMany();
     const todayLogs = logs.filter(l => getJktDateStr(l.timestamp) === targetDateStr);
     const presentIds = new Set(todayLogs.map(l => l.employeeId));
     const absentList = [];
@@ -2473,6 +2474,7 @@ app.get('/api/reports/absent', async (req, res) => {
 
       // 3. Cek apakah hari ini dia HARUSNYA masuk sesuai shift?
       let hasShiftToday = false;
+      let todayTimetable: any = null;
       const ep = emp.employeepattern[0];
 
       if (ep && ep.shiftpattern?.startDate) {
@@ -2491,13 +2493,20 @@ app.get('/api/reports/absent', async (req, res) => {
             const validDays = (ci.timetable.days || "1,2,3,4,5,6,7").split(',').map(Number);
             if (validDays.includes(targetDate.getDay()) || validDays.includes(dow)) {
               hasShiftToday = true;
+              todayTimetable = ci.timetable;
             }
           }
         }
       }
 
+      // Pegawai yang shift-nya mulai di dalam rentang hari libur/dispensasi
+      // tidak dianggap belum hadir.
+      const holidayMatch = hasShiftToday
+        ? findShiftHoliday(hList, emp.role, ep?.patternId, targetDateStr, todayTimetable)
+        : null;
+
       // Jika punya jadwal tapi tidak ada log hadir
-      if (hasShiftToday) {
+      if (hasShiftToday && !holidayMatch?.startsInRange) {
         absentList.push({
           id: emp.id,
           name: emp.name,
@@ -2597,17 +2606,30 @@ app.get('/api/holidays', async (req, res) => {
 });
 
 app.post('/api/holidays', async (req, res) => {
-  const { id, name, date, isGlobal, affectedRoles, affectedCategories, affectedPatterns, type } = req.body;
+  const { id, name, date, startAt, endAt, isGlobal, affectedRoles, affectedCategories, affectedPatterns, type } = req.body;
   const hType = type || 'LIBUR';
+  // Rentang pelaksanaan. Klien lama yang hanya mengirim tanggal
+  // diperlakukan sebagai 00.00-23.59 Asia/Jakarta pada tanggal itu.
+  const start = startAt ? new Date(startAt) : new Date(`${String(date).slice(0, 10)}T00:00:00+07:00`);
+  const end = endAt ? new Date(endAt) : new Date(`${String(date).slice(0, 10)}T23:59:59+07:00`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) {
+    return res.status(400).json({ error: 'Rentang waktu hari libur tidak valid: waktu selesai harus sesudah waktu mulai.' });
+  }
+  const data = {
+    name,
+    date: new Date(jakartaDateStr(start)),
+    startAt: start,
+    endAt: end,
+    isGlobal,
+    affectedRoles,
+    affectedCategories,
+    affectedPatterns,
+    type: hType,
+  };
   if (id) {
-    await prisma.holiday.update({
-      where: { id: Number(id) },
-      data: { name, date: new Date(date), isGlobal, affectedRoles, affectedCategories, affectedPatterns, type: hType }
-    });
+    await prisma.holiday.update({ where: { id: Number(id) }, data });
   } else {
-    await prisma.holiday.create({
-      data: { name, date: new Date(date), isGlobal, affectedRoles, affectedCategories, affectedPatterns, type: hType }
-    });
+    await prisma.holiday.create({ data });
   }
   res.json({ success: true });
 });
@@ -2682,7 +2704,7 @@ app.post('/api/settings/restore', upload.single('backup'), async (req: any, res:
       if (data.attendances) await tx.attendance.createMany({ data: data.attendances.map((a: any) => ({ ...a, timestamp: new Date(a.timestamp) })) });
       if (data.devices) await tx.device.createMany({ data: data.devices.map((d: any) => ({ ...d, lastSync: d.lastSync ? new Date(d.lastSync) : null })) });
       if (data.settings) await tx.systemsetting.createMany({ data: data.settings.map((s: any) => ({ ...s, updatedAt: new Date(s.updatedAt) })) });
-      if (data.holidays) await tx.holiday.createMany({ data: data.holidays.map((h: any) => ({ ...h, date: new Date(h.date), createdAt: new Date(h.createdAt) })) });
+      if (data.holidays) await tx.holiday.createMany({ data: data.holidays.map((h: any) => ({ ...h, date: new Date(h.date), startAt: h.startAt ? new Date(h.startAt) : null, endAt: h.endAt ? new Date(h.endAt) : null, createdAt: new Date(h.createdAt) })) });
       if (data.honors) await tx.honor.createMany({ data: data.honors.map((ho: any) => ({ ...ho, createdAt: new Date(ho.createdAt) })) });
     }, {
       timeout: 30000 // 30 Detik
