@@ -81,14 +81,14 @@ const HonorPage = () => {
         <style>
           @page { size: 215.9mm 330.2mm; margin: 0.5cm; }
           body { font-family: Arial, sans-serif; margin: 0; padding: 20px; font-size: 11px; }
-          .kop-surat { display: flex; align-items: center; border-bottom: 3px solid black; padding-bottom: 10px; margin-bottom: 15px; position: relative; }
-          .kop-surat img { width: 70px; position: absolute; left: 10px; top: 0; }
-          .kop-surat .teks { text-align: center; width: 100%; }
-          .kop-surat .teks h2 { margin: 0; font-size: 16px; font-weight: bold; }
+          .kop-surat { display: flex; align-items: center; gap: 12px; border-bottom: 3px solid black; padding-bottom: 10px; margin-bottom: 15px; }
+          .kop-surat img { width: 64px; height: 64px; object-fit: contain; flex-shrink: 0; }
+          .kop-surat .teks { flex: 1; }
+          .kop-surat .teks h2 { margin: 0; font-size: 16px; font-weight: bold; text-transform: uppercase; }
           .kop-surat .teks p { margin: 2px 0 0 0; font-size: 10px; }
-          .judul { text-align: center; margin-bottom: 15px; }
-          .judul h1 { font-size: 12px; font-weight: bold; text-decoration: underline; margin: 0 0 3px 0; }
-          .judul h2 { font-size: 10px; font-weight: bold; margin: 0; }
+          .kop-surat .dokumen { text-align: right; flex-shrink: 0; max-width: 45%; }
+          .kop-surat .dokumen h3 { margin: 0; font-size: 13px; font-weight: bold; }
+          .kop-surat .dokumen p { margin: 2px 0 0 0; font-size: 10px; }
           table { width: 100%; border-collapse: collapse; }
           th, td { border: 1px solid black; padding: 4px 6px; font-size: 10px; }
           th { font-weight: bold; text-align: center; }
@@ -111,11 +111,10 @@ const HonorPage = () => {
                  <p>Alamat : ${settings.school_address || 'Jl. Lapangan 9A Banyuputih Batang, 51271 Telp. 0823 1312 5885'}</p>
                  <p>Email: ${settings.school_email || 'manubanyuputih@gmail.com'} | Website: ${settings.school_website || 'manubanyuputih.id'}</p>
               </div>
-          </div>
-          
-          <div class="judul">
-              <h1>DAFTAR PENERIMAAN HONOR TRANSPORTASI GURU & KARYAWAN</h1>
-              <h2>PERIODE: ${format(new Date(selectedYear, selectedMonth-1, 1), 'MMMM yyyy', {locale: id}).toUpperCase()}</h2>
+              <div class="dokumen">
+                 <h3>DAFTAR PENERIMAAN HONOR TRANSPORTASI GURU & KARYAWAN</h3>
+                 <p>Periode: ${format(new Date(selectedYear, selectedMonth-1, 1), 'MMMM yyyy', {locale: id}).toUpperCase()}</p>
+              </div>
           </div>
 
           <table>
