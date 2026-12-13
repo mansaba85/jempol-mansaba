@@ -802,7 +802,7 @@ const ReportsPage = () => {
                         </div>
                         <div>
                            <p className="text-xs font-semibold text-slate-500 mb-0.5">Total Kehadiran</p>
-                           <h4 className="text-xl font-bold text-slate-800">{reportData.filter(r => r.scanMasuk !== '-' && r.scanMasuk).length} <span className="text-xs font-medium text-slate-400">Hari aktif</span></h4>
+                           <h4 className="text-xl font-bold text-slate-800">{reportData.filter(r => String(r.status || '').startsWith('HADIR')).length} <span className="text-xs font-medium text-slate-400">Hari aktif</span></h4>
                         </div>
                       </div>
                       <div className="flex items-center gap-4">
@@ -812,7 +812,7 @@ const ReportsPage = () => {
                         <div>
                            <p className="text-xs font-semibold text-slate-500 mb-0.5">Akumulasi Telat</p>
                            <h4 className="text-xl font-bold text-rose-600">
-                              {reportData.reduce((acc, r) => { if (!r.terlambat || r.terlambat === '-') return acc; const [h, m] = r.terlambat.split(':').map(Number); return acc + (h * 60 + m); }, 0)} <span className="text-xs font-medium text-rose-400">Menit</span>
+                              {reportData.reduce((acc, r) => acc + (Number(r.lateMinutes) || 0), 0)} <span className="text-xs font-medium text-rose-400">Menit</span>
                            </h4>
                         </div>
                       </div>

@@ -1831,8 +1831,14 @@ app.get('/api/reports/detailed', async (req, res) => {
       const dateObj = new Date(parse(d.date, 'yyyy-MM-dd', new Date()));
       const displayDate = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta' }).format(dateObj);
       
+      let scanMasukStr = d.logs.in ? timeFormatter.format(new Date(d.logs.in)) : '-';
       let scanKeluarStr = d.logs.out ? timeFormatter.format(new Date(d.logs.out)) : '-';
-      if (!d.logs.out && d.earlyMinutes === 0 && d.logs.in && d.status === 'HADIR' && d.isDispensasiOut && d.timetable) {
+      if (d.status === 'HADIR (TUGAS LUAR)' && d.timetable) {
+         // Dispensasi penuh bebas finger: tampilkan jam terjadwalnya
+         // agar jelas shift tetap terhitung, bukan scan fisik.
+         scanMasukStr = `${d.timetable.jamMasuk} (DISPENSASI)`;
+         scanKeluarStr = `${d.timetable.jamPulang} (DISPENSASI)`;
+      } else if (!d.logs.out && d.earlyMinutes === 0 && d.logs.in && d.status === 'HADIR' && d.isDispensasiOut && d.timetable) {
          scanKeluarStr = `${d.timetable.jamPulang} (DISPENSASI)`;
       }
 
@@ -1841,7 +1847,7 @@ app.get('/api/reports/detailed', async (req, res) => {
         hari: dayNameFormatter.format(dateObj),
         jamMasuk: d.timetable?.jamMasuk || null,
         jamPulang: d.timetable?.jamPulang || null,
-        scanMasuk: d.logs.in ? timeFormatter.format(new Date(d.logs.in)) : '-',
+        scanMasuk: scanMasukStr,
         scanKeluar: scanKeluarStr,
         terlambat: d.lateMinutes > 0 ? `${Math.floor(d.lateMinutes / 60)}j ${d.lateMinutes % 60}m` : null,
         plgCpt: d.earlyMinutes > 0 ? `${Math.floor(d.earlyMinutes / 60)}j ${d.earlyMinutes % 60}m` : null,
