@@ -203,6 +203,8 @@ model holiday {
   id                 Int      @id @default(autoincrement())
   name               String
   date               DateTime
+  startAt            DateTime?
+  endAt              DateTime?
   isGlobal           Boolean  @default(true)
   affectedRoles      String?  // Comma separated roles
   affectedCategories String?  // Comma separated category IDs

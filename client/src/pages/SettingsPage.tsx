@@ -28,6 +28,30 @@ import {
 
 const API_URL = '/api';
 
+// Rentang pelaksanaan hari libur/dispensasi. Entri lama yang hanya punya
+// tanggal diperlakukan sebagai 00.00-23.59 pada tanggal tersebut.
+const holidayRangeLabel = (h: any) => {
+  if (h.startAt && h.endAt) {
+    return `${format(new Date(h.startAt), 'dd MMM yyyy HH:mm')} s.d. ${format(new Date(h.endAt), 'dd MMM yyyy HH:mm')}`;
+  }
+  return format(new Date(h.date), 'dd MMM yyyy');
+};
+const holidayFormRange = (h: any) => ({
+  startAt: h.startAt ? format(new Date(h.startAt), "yyyy-MM-dd'T'HH:mm") : `${String(h.date).slice(0, 10)}T00:00`,
+  endAt: h.endAt ? format(new Date(h.endAt), "yyyy-MM-dd'T'HH:mm") : `${String(h.date).slice(0, 10)}T23:59`,
+});
+const emptyHolidayForm = () => ({
+  id: '',
+  name: '',
+  date: format(new Date(), 'yyyy-MM-dd'),
+  startAt: `${format(new Date(), 'yyyy-MM-dd')}T00:00`,
+  endAt: `${format(new Date(), 'yyyy-MM-dd')}T23:59`,
+  isGlobal: true,
+  affectedRoles: '',
+  affectedPatterns: '',
+  type: 'LIBUR'
+});
+
 const SettingsPage = () => {
   const { refreshSettings } = useSettings();
   const [loading, setLoading] = useState(false);
@@ -58,15 +82,7 @@ const SettingsPage = () => {
   const [holidays, setHolidays] = useState<any[]>([]);
   const [patterns, setPatterns] = useState<any[]>([]);
   const [isHolidayModalOpen, setIsHolidayModalOpen] = useState(false);
-  const [holidayForm, setHolidayForm] = useState({
-    id: '',
-    name: '',
-    date: format(new Date(), 'yyyy-MM-dd'),
-    isGlobal: true,
-    affectedRoles: '',
-    affectedPatterns: '',
-    type: 'LIBUR'
-  });
+  const [holidayForm, setHolidayForm] = useState(emptyHolidayForm());
 
   useEffect(() => {
     fetchData();
@@ -122,12 +138,21 @@ const SettingsPage = () => {
 
   const handleHolidaySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (holidayForm.endAt < holidayForm.startAt) {
+      toast.error('Waktu selesai harus sesudah waktu mulai');
+      return;
+    }
     setLoading(true);
     try {
-      await axios.post(`${API_URL}/holidays`, holidayForm);
+      await axios.post(`${API_URL}/holidays`, {
+        ...holidayForm,
+        date: holidayForm.startAt.slice(0, 10),
+        startAt: `${holidayForm.startAt}:00+07:00`,
+        endAt: `${holidayForm.endAt}:00+07:00`,
+      });
       toast.success(holidayForm.id ? 'Hari libur diperbarui' : 'Hari libur ditambahkan');
       setIsHolidayModalOpen(false);
-      setHolidayForm({ id: '', name: '', date: format(new Date(), 'yyyy-MM-dd'), isGlobal: true, affectedRoles: '', affectedPatterns: '', type: 'LIBUR' });
+      setHolidayForm(emptyHolidayForm());
       const res = await axios.get(`${API_URL}/holidays`);
       setHolidays(res.data);
     } catch (err) {
@@ -495,8 +520,8 @@ const SettingsPage = () => {
         {activeTab === 'holidays' && (
           <div className="space-y-6">
              <div className="flex flex-col md:flex-row md:items-center justify-between mb-8 md:mb-10 gap-6">
-                <div><h2 className="text-lg md:text-xl font-bold text-slate-800">Manajemen Hari Libur</h2><p className="text-xs md:text-sm text-slate-500">Atur hari libur nasional atau event khusus sekolah.</p></div>
-                <button onClick={() => { setHolidayForm({ id: '', name: '', date: format(new Date(), 'yyyy-MM-dd'), isGlobal: true, affectedRoles: '', affectedPatterns: '', type: 'LIBUR' }); setIsHolidayModalOpen(true); }} className="w-full md:w-auto px-6 py-3 bg-amber-500 text-white rounded-xl font-bold text-xs md:text-sm flex items-center justify-center gap-2 shadow-lg shadow-amber-100 hover:bg-amber-600 transition-all"><Plus size={18} /> Tambah Event / Hari Libur</button>
+                <div><h2 className="text-lg md:text-xl font-bold text-slate-800">Manajemen Hari Libur</h2><p className="text-xs md:text-sm text-slate-500">Atur hari libur nasional atau event khusus sekolah beserta rentang waktu pelaksanaannya. Shift yang mulai di dalam rentang terhitung dispensasi/libur.</p></div>
+                <button onClick={() => { setHolidayForm(emptyHolidayForm()); setIsHolidayModalOpen(true); }} className="w-full md:w-auto px-6 py-3 bg-amber-500 text-white rounded-xl font-bold text-xs md:text-sm flex items-center justify-center gap-2 shadow-lg shadow-amber-100 hover:bg-amber-600 transition-all"><Plus size={18} /> Tambah Event / Hari Libur</button>
              </div>
              <div className="mansaba-card overflow-hidden !p-0">
                 <div className="overflow-x-auto no-scrollbar">
@@ -504,7 +529,7 @@ const SettingsPage = () => {
                    <thead>
                       <tr className="bg-slate-50 border-b border-slate-200">
                          <th className="px-8 py-5 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Nama Hari Libur</th>
-                         <th className="px-8 py-5 text-center text-[10px] font-black text-slate-400 uppercase tracking-widest">Tanggal</th>
+                         <th className="px-8 py-5 text-center text-[10px] font-black text-slate-400 uppercase tracking-widest">Rentang Pelaksanaan</th>
                          <th className="px-8 py-5 text-center text-[10px] font-black text-slate-400 uppercase tracking-widest">Sifat</th>
                          <th className="px-8 py-5 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Target</th>
                          <th className="px-8 py-5 text-right text-[10px] font-black text-slate-400 uppercase tracking-widest">Aksi</th>
@@ -527,7 +552,7 @@ const SettingsPage = () => {
                                 <span className="text-sm font-bold text-slate-800">{h.name}</span>
                              </td>
                              <td className="px-8 py-4 text-center">
-                                <span className="text-xs font-black text-amber-600">{format(new Date(h.date), 'dd MMM yyyy')}</span>
+                                <span className="text-xs font-black text-amber-600">{holidayRangeLabel(h)}</span>
                              </td>
                              <td className="px-8 py-4 text-center">
                                  <div className="flex flex-col items-center gap-1">
@@ -554,7 +579,7 @@ const SettingsPage = () => {
                              </td>
                              <td className="px-8 py-4 text-right">
                                 <div className="flex items-center justify-end gap-2">
-                                   <button onClick={() => { setHolidayForm({...h, date: format(new Date(h.date), 'yyyy-MM-dd'), type: h.type || 'LIBUR'}); setIsHolidayModalOpen(true); }} className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-600 hover:text-white flex items-center justify-center transition-all">
+                                   <button onClick={() => { setHolidayForm({...h, date: String(h.date).slice(0, 10), ...holidayFormRange(h), type: h.type || 'LIBUR'}); setIsHolidayModalOpen(true); }} className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-600 hover:text-white flex items-center justify-center transition-all">
                                       <SettingsIcon size={14} />
                                    </button>
                                    <button onClick={() => handleDeleteHoliday(h.id)} className="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white flex items-center justify-center transition-all">
@@ -589,9 +614,11 @@ const SettingsPage = () => {
                  </div>
 
                  <div className="grid grid-cols-2 gap-6">
-                    <div className="space-y-2"><label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest ml-1">Tanggal</label><input required type="date" className="mansaba-input w-full !py-4" value={holidayForm.date} onChange={e => setHolidayForm({...holidayForm, date: e.target.value})} /></div>
-                    <div className="space-y-2"><label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest ml-1">Sasaran Pegawai</label><select className="mansaba-input w-full !py-4" value={holidayForm.isGlobal ? 'true' : 'false'} onChange={e => setHolidayForm({...holidayForm, isGlobal: e.target.value === 'true'})}><option value="true">Semua Pegawai (Massal)</option><option value="false">Khusus Role / Pola Shift tertentu</option></select></div>
+                    <div className="space-y-2"><label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest ml-1">Mulai</label><input required type="datetime-local" className="mansaba-input w-full !py-4" value={holidayForm.startAt} onChange={e => setHolidayForm({...holidayForm, startAt: e.target.value})} /></div>
+                    <div className="space-y-2"><label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest ml-1">Selesai</label><input required type="datetime-local" className="mansaba-input w-full !py-4" value={holidayForm.endAt} onChange={e => setHolidayForm({...holidayForm, endAt: e.target.value})} /></div>
                  </div>
+                 <p className="text-[11px] text-slate-500 -mt-2">Shift yang <b>mulai</b> di dalam rentang ini terhitung dispensasi/libur penuh, termasuk shift lintas hari malam sebelumnya. Event yang mulai di tengah shift memberi dispensasi scan pulang.</p>
+                 <div className="space-y-2"><label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest ml-1">Sasaran Pegawai</label><select className="mansaba-input w-full !py-4" value={holidayForm.isGlobal ? 'true' : 'false'} onChange={e => setHolidayForm({...holidayForm, isGlobal: e.target.value === 'true'})}><option value="true">Semua Pegawai (Massal)</option><option value="false">Khusus Role / Pola Shift tertentu</option></select></div>
                  
                  {!holidayForm.isGlobal && (
                     <>
